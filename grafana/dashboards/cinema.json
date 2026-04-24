@@ -1,0 +1,68 @@
+{
+  "id": null,
+  "uid": "cinema-analytics",
+  "title": "Cinema Analytics",
+  "tags": ["cinema"],
+  "timezone": "utc",
+  "schemaVersion": 38,
+  "version": 1,
+  "refresh": "30s",
+  "time": {"from": "now-7d", "to": "now"},
+  "panels": [
+    {
+      "type": "table",
+      "title": "Retention Cohort Heatmap (Day 0..Day 7)",
+      "id": 1,
+      "gridPos": {"h": 10, "w": 24, "x": 0, "y": 0},
+      "datasource": {"type": "grafana-clickhouse-datasource", "uid": "clickhouse"},
+      "fieldConfig": {
+        "defaults": {
+          "custom": {"displayMode": "color-background"},
+          "unit": "percentunit",
+          "color": {"mode": "continuous-GrYlRd"}
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "rawSql": "WITH first_day AS (SELECT user_id, min(event_date) AS cohort_day FROM analytics.movie_events GROUP BY user_id), activity AS (SELECT user_id, event_date FROM analytics.movie_events GROUP BY user_id, event_date) SELECT cohort_day AS cohort, sum(dateDiff('day', cohort_day, event_date)=0) / count(DISTINCT f.user_id) AS \"Day 0\", sum(dateDiff('day', cohort_day, event_date)=1) / count(DISTINCT f.user_id) AS \"Day 1\", sum(dateDiff('day', cohort_day, event_date)=2) / count(DISTINCT f.user_id) AS \"Day 2\", sum(dateDiff('day', cohort_day, event_date)=3) / count(DISTINCT f.user_id) AS \"Day 3\", sum(dateDiff('day', cohort_day, event_date)=4) / count(DISTINCT f.user_id) AS \"Day 4\", sum(dateDiff('day', cohort_day, event_date)=5) / count(DISTINCT f.user_id) AS \"Day 5\", sum(dateDiff('day', cohort_day, event_date)=6) / count(DISTINCT f.user_id) AS \"Day 6\", sum(dateDiff('day', cohort_day, event_date)=7) / count(DISTINCT f.user_id) AS \"Day 7\" FROM first_day f LEFT JOIN activity a ON a.user_id = f.user_id AND a.event_date >= f.cohort_day AND a.event_date <= f.cohort_day + 7 GROUP BY cohort_day ORDER BY cohort_day DESC",
+          "format": 1
+        }
+      ]
+    },
+    {
+      "type": "timeseries",
+      "title": "DAU",
+      "id": 2,
+      "gridPos": {"h": 8, "w": 12, "x": 0, "y": 10},
+      "datasource": {"type": "grafana-clickhouse-datasource", "uid": "clickhouse"},
+      "targets": [{"refId": "A", "rawSql": "SELECT toDateTime(metric_date) AS t, value FROM analytics.agg_daily FINAL WHERE metric_name='dau' ORDER BY t", "format": 0}]
+    },
+    {
+      "type": "timeseries",
+      "title": "View Conversion (finished/started)",
+      "id": 3,
+      "gridPos": {"h": 8, "w": 12, "x": 12, "y": 10},
+      "datasource": {"type": "grafana-clickhouse-datasource", "uid": "clickhouse"},
+      "fieldConfig": {"defaults": {"unit": "percentunit"}},
+      "targets": [{"refId": "A", "rawSql": "SELECT toDateTime(metric_date) AS t, value FROM analytics.agg_daily FINAL WHERE metric_name='view_conversion' ORDER BY t", "format": 0}]
+    },
+    {
+      "type": "bargauge",
+      "title": "Top Movies (latest day)",
+      "id": 4,
+      "gridPos": {"h": 8, "w": 12, "x": 0, "y": 18},
+      "datasource": {"type": "grafana-clickhouse-datasource", "uid": "clickhouse"},
+      "targets": [{"refId": "A", "rawSql": "SELECT dimension AS movie, value FROM analytics.agg_daily FINAL WHERE metric_name='top_movie_views' AND metric_date = (SELECT max(metric_date) FROM analytics.agg_daily WHERE metric_name='top_movie_views') ORDER BY value DESC LIMIT 10", "format": 1}]
+    },
+    {
+      "type": "piechart",
+      "title": "DAU by device (latest day)",
+      "id": 5,
+      "gridPos": {"h": 8, "w": 12, "x": 12, "y": 18},
+      "datasource": {"type": "grafana-clickhouse-datasource", "uid": "clickhouse"},
+      "targets": [{"refId": "A", "rawSql": "SELECT dimension AS device, value FROM analytics.agg_daily FINAL WHERE metric_name='dau_by_device' AND metric_date = (SELECT max(metric_date) FROM analytics.agg_daily WHERE metric_name='dau_by_device')", "format": 1}]
+    }
+  ]
+}
